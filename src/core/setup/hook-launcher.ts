@@ -20,13 +20,20 @@
  */
 import { randomBytes } from 'node:crypto';
 import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { configDir } from '../config.ts';
 
-export const HOOK_LAUNCHER_NAME = 'gbrain-hook';
+export const HOOK_LAUNCHER_NAME = process.platform === 'win32' ? 'gbrain-hook.cmd' : 'gbrain-hook';
 export const HOOK_LAUNCHER_DIR = 'hook-launcher';
 
-export const HOOK_LAUNCHER_SCRIPT = `#!/bin/sh
+export const HOOK_LAUNCHER_SCRIPT = process.platform === 'win32'
+  ? `@echo off
+rem gbrain hook launcher v1, written by gbrain setup (#8424); gbrain setup rewrites it.
+set "GBRAIN_HOOK_CWD=%CD%"
+cd /d "%~dp0" || exit /b 1
+%*
+`
+  : `#!/bin/sh
 # gbrain hook launcher v1, written by gbrain setup (#8424); gbrain setup rewrites it.
 # Bun reads bunfig.toml and .env from the working directory before gbrain runs,
 # so hooks start gbrain from this directory, which holds only this file, and
@@ -64,8 +71,8 @@ export function hookLauncherState(path: string): { state: HookLauncherState; det
   try {
     const st = lstatSync(path);
     if (!st.isFile()) return { state: 'stale', detail: `${path} is not a regular file` };
-    if (readFileSync(path, 'utf8') !== HOOK_LAUNCHER_SCRIPT) return { state: 'stale', detail: `${path} differs from the launcher this gbrain writes` };
-    if ((st.mode & 0o100) === 0) return { state: 'stale', detail: `${path} is not executable` };
+    if (readFileSync(path, 'utf8').replace(/\r\n/g, '\n') !== HOOK_LAUNCHER_SCRIPT.replace(/\r\n/g, '\n')) return { state: 'stale', detail: `${path} differs from the launcher this gbrain writes` };
+    if (process.platform !== 'win32' && (st.mode & 0o100) === 0) return { state: 'stale', detail: `${path} is not executable` };
   } catch { return { state: 'missing', detail: `no hook launcher at ${path}` }; }
   return { state: 'current', detail: `hook launcher ${path}` };
 }
@@ -121,7 +128,7 @@ export function shellWords(command: string): string[] | null {
       }
       if (j >= command.length) return null;
       i = j;
-    } else if (c === '\\' && i + 1 < command.length) {
+    } else if (c === '\\' && i + 1 < command.length && process.platform !== 'win32') {
       word += command[++i];
     } else {
       word += c;
@@ -133,7 +140,8 @@ export function shellWords(command: string): string[] | null {
 
 /** An absolute path shaped like a hook launcher (<config dir>/hook-launcher/gbrain-hook). */
 export function isHookLauncherPath(path: string): boolean {
-  return path.startsWith('/') && path.endsWith(`/${HOOK_LAUNCHER_DIR}/${HOOK_LAUNCHER_NAME}`);
+  const norm = path.replace(/\\/g, '/');
+  return isAbsolute(path) && (norm.endsWith(`/${HOOK_LAUNCHER_DIR}/gbrain-hook`) || norm.endsWith(`/${HOOK_LAUNCHER_DIR}/gbrain-hook.cmd`));
 }
 
 /** The launcher a hook command runs gbrain through, or null for a command that starts gbrain in the session directory. */

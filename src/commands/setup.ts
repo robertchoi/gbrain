@@ -23,7 +23,7 @@
  * Engine-free: setup never opens the database itself.
  */
 import { realpathSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { removeHermesTurnHook, syncHermesTurnHook } from '../core/setup/hermes-turn-hook.ts';
 import { removeOpenclawTurnPlugin, syncOpenclawTurnPlugin } from '../core/setup/openclaw-turn-plugin.ts';
 import { describeOpenclawSkill, readOpenclawSkillState, removeOpenclawSkillPlugin, syncOpenclawSkillPlugin, type OpenclawSkillResult } from '../core/setup/openclaw-skill-plugin.ts';
@@ -294,7 +294,7 @@ function parseFlags(args: string[]): SetupFlags | string {
   const shared = stdioMember === undefined ? null : sharedStdioHarness();
   if (shared) return `--stdio-member refused: ${shared} is installed on this host, and its sessions serve several people, so a stdio entry bound to one member is not something setup writes here; give each person their own key over HTTP instead (gbrain serve --http with gbrain auth create <name> --member <id> per person); nothing was written`;
   const workspace = value('--workspace');
-  if (workspace !== undefined && !workspace.startsWith('/') && !workspace.startsWith('~')) return '--workspace needs an absolute path';
+  if (workspace !== undefined && !isAbsolute(workspace) && !workspace.startsWith('~')) return '--workspace needs an absolute path';
   const flagLoading = value('--skill-loading');
   if (flagLoading !== undefined && flagLoading !== 'resolve' && flagLoading !== 'shadow' && !isSkillLoading(flagLoading)) return `unknown --skill-loading '${flagLoading}'; pass off, spring, resolve or (openclaw) shadow`;
   const envLoading = process.env[SKILL_LOADING_ENV]?.trim();
@@ -473,7 +473,7 @@ export async function runSetup(args: string[]): Promise<number> {
   }
 
   const launcher = flags.gbrainBin ?? resolveGbrainBin();
-  if (!launcher || !launcher.startsWith('/')) {
+  if (!launcher || !isAbsolute(launcher)) {
     process.stderr.write('gbrain setup: cannot resolve an absolute gbrain launcher (GUI hosts inherit no PATH). Install gbrain globally (`bun install -g github:garrytan/gbrain`) or pass --gbrain-bin <absolute path>.\n');
     return 2;
   }
@@ -962,7 +962,7 @@ function describeInstructions(o: BrainFirstOutcome, dryRun: boolean): string {
 /** --serves several on the instructions alone: the brain must serve several people and its stdio server be bound. */
 function servesBound(flags: SetupFlags): boolean {
   const launcher = flags.gbrainBin ?? resolveGbrainBin();
-  const read = launcher && launcher.startsWith('/') ? readServesStatus(launcher) : null;
+  const read = launcher && isAbsolute(launcher) ? readServesStatus(launcher) : null;
   const ok = !!read && 'status' in read && read.status.serves === 'several' && !!read.status.stdio_member;
   if (!ok) process.stderr.write('gbrain setup: --serves several: this brain does not serve several people with a bound stdio server, so the instructions keep the one-person scoping lines.\n');
   return ok;

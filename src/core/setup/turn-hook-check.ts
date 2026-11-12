@@ -205,12 +205,12 @@ export function hookLauncherProblem(harness: 'claude-code' | 'codex', opts: { pr
 type Run = (argv: string[], stdin?: string) => { ok: boolean; output: string };
 /** Only what a hook needs to find the brain and the rule; never provider keys. */
 function hookEnv(): Record<string, string> {
-  return Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined && /^(HOME|PATH|USER|LANG|TMPDIR|XDG_CONFIG_HOME|CLAUDE_CONFIG_DIR|CODEX_HOME|GBRAIN_HOME|GBRAIN_AGENT_INSTRUCTIONS|GBRAIN_HOOKS)$/.test(e[0])));
+  return Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined && /^(HOME|USERPROFILE|APPDATA|LOCALAPPDATA|SYSTEMROOT|SYSTEMDRIVE|COMSPEC|PATHEXT|TEMP|TMP|PATH|USER|USERNAME|LANG|TMPDIR|XDG_CONFIG_HOME|CLAUDE_CONFIG_DIR|CODEX_HOME|GBRAIN_HOME|GBRAIN_AGENT_INSTRUCTIONS|GBRAIN_HOOKS)$/i.test(e[0])));
 }
 const defaultRun: Run = (argv, stdin) => {
   try {
     // From the home directory: a project's own gbrain hook would make the turn-rule lane yield there.
-    const r = bunSpawnSync(argv, { stdin: stdin === undefined ? 'ignore' : Buffer.from(stdin), stdout: 'pipe', stderr: 'pipe', env: hookEnv(), cwd: process.env.HOME || undefined, timeout: 60_000 });
+    const r = bunSpawnSync(argv, { stdin: stdin === undefined ? 'ignore' : Buffer.from(stdin), stdout: 'pipe', stderr: 'pipe', env: hookEnv(), cwd: process.env.HOME || process.env.USERPROFILE || undefined, timeout: 60_000 });
     return { ok: r.exitCode === 0, output: `${r.stdout.toString()}${r.stderr.toString()}` };
   } catch (e) { return { ok: false, output: (e as Error).message }; }
 };
@@ -236,7 +236,7 @@ export function verifyTurnHook(harness: string, opts: { projectDir?: string; run
   if ((harness === 'claude-code' || harness === 'codex') && state.command) {
     // A command from a project's settings file is the repo's, not the user's: never run it.
     if (harness === 'claude-code' && state.source !== claudeUserSettingsPath()) return { ok: true, state, reason: 'project_unverified', message: `${state.detail}; a hook outside the user settings file (project or managed) is not run here, so check it with ${state.native_inspect}` };
-    const r = run(['sh', '-c', state.command], JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: '', session_id: 'gbrain-install-check' }));
+    const r = run(process.platform === 'win32' ? ['cmd', '/c', state.command] : ['sh', '-c', state.command], JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: '', session_id: 'gbrain-install-check' }));
     if (!r.ok) return fail('hook_failed', `the UserPromptSubmit hook exited non-zero (${r.output.trim().split('\n').at(-1) || 'no output'})`);
     if (!r.output.includes('GBrain: before answering')) return fail('no_rule', 'the UserPromptSubmit hook ran but did not add the brain-first rule (is the brain-first block installed for this harness?)');
     return { ok: true, state, reason: 'ran', message: `${state.detail}; it ran and added the rule` };

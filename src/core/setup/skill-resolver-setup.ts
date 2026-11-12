@@ -22,7 +22,7 @@
  * setup already writes.
  */
 import { existsSync, rmSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { claudeUserSkillsDir, codexConfigPath } from '../bootstrap/host-specs.ts';
 import { buildSkillIndex, catalogStatus, listCatalogs, removeSkillIndex } from '../skills/resolver/build.ts';
 import { ResolverError } from '../skills/resolver/errors.ts';
@@ -89,7 +89,7 @@ export async function syncSkillResolverSetup(opts: { harness: ResolverHarness; g
   const out: ResolverSetupResult = { harness, mode: 'on', steps: [] };
   const cfg = readResolverConfig(home);
   if (cfg.state === 'unreadable') return { ...out, error: { code: 'skill_resolver_config_unreadable', scanned: [], message: `${cfg.path} cannot be read (${cfg.why}), so setup did not touch it or anything else for the skill resolver.` } };
-  if (!opts.gbrainBin.startsWith('/')) return { ...out, error: incomplete(null, 'no absolute gbrain binary was found for the hook (harnesses inherit no PATH); pass --gbrain-bin', 'Nothing was written.') };
+  if (!isAbsolute(opts.gbrainBin)) return { ...out, error: incomplete(null, 'no absolute gbrain binary was found for the hook (harnesses inherit no PATH); pass --gbrain-bin', 'Nothing was written.') };
   const catalog = userCatalog(harness);
   const dirs = harnessSkillDirs(harness).filter((d) => existsSync(d));
   const status = existsSync(join(skillIndexRoot(home), catalog, 'receipt.json')) ? await catalogStatus(catalog, { home }) : null;

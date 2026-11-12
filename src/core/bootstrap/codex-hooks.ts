@@ -384,6 +384,12 @@ export interface CodexHookGroup { hooks: Array<{ type: 'command'; command: strin
 export function codexSetupHookGroup(gbrainBin: string, event: CodexSetupEvent, env: { GBRAIN_HOME?: string; GBRAIN_SOURCE?: string }, lane = 'setup', launcher?: string): CodexHookGroup {
   const assignments = [`GBRAIN_HOOK_LANE=${lane}`, ...(env.GBRAIN_HOME ? [`GBRAIN_HOME=${env.GBRAIN_HOME}`] : []), ...(env.GBRAIN_SOURCE ? [`GBRAIN_SOURCE=${env.GBRAIN_SOURCE}`] : [])];
   const spec = SETUP_EVENT_SPECS[event];
+  if (process.platform === 'win32' && event !== 'SessionEnd') {
+    const winQuote = (a: string) => (/[\s"&|<>^()]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a);
+    const sets = assignments.map((a) => `set ${winQuote(a)}`).join('&& ');
+    const argv = [...(launcher ? [launcher] : []), gbrainBin, 'hook', spec.subcommand, '--harness', 'codex'].map(winQuote).join(' ');
+    return { hooks: [{ type: 'command', command: `${sets}&& ${argv}`, timeout: spec.timeout }] };
+  }
   const command = event === 'SessionEnd'
     ? ['env', ...assignments].map(shellQuote).join(' ') + ' ' + buildCodexSessionEndCommand(gbrainBin, launcher)
     : ['env', ...assignments, ...(launcher ? [launcher] : []), gbrainBin, 'hook', spec.subcommand, '--harness', 'codex'].map(shellQuote).join(' ');
