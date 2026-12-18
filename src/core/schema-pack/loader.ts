@@ -75,7 +75,8 @@ export function loadPackFromFile(path: string, opts: { maxBytes?: number } = {})
       // A pack bundled into a compiled binary lives on Bun's virtual
       // filesystem (`/$bunfs/...`), which serves readFileSync but has no
       // descriptors; the bound is checked on the bytes read instead.
-      if (!path.startsWith('/$bunfs/')) throw e;
+      // On Windows the same filesystem is mounted as `B:/~BUN/...`.
+      if (!/^(\/\$bunfs\/|[A-Za-z]:[\\/]~BUN[\\/])/.test(path)) throw e;
       const bundled = readFileSync(path);
       if (bundled.byteLength > maxBytes) throw tooLarge(path, bundled.byteLength, maxBytes);
       return loadPackFromString(bundled.toString('utf-8'), path);
